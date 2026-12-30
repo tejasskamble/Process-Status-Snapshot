@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ps Command Visualizer</title>
+<style>
+:root{--bg:#eef2f7;--card:#fff;--ink:#17202e;--mute:#566378;--line:#ccd6e4;--acc:#5b45d6;--cpu:#d9622b;--mem:#0f8a7e;--soft:#e8e5fb;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#121826;--card:#1b2334;--ink:#e8edf6;--mute:#9daac0;--line:#2f3b52;--acc:#a797ff;--cpu:#ff945c;--mem:#46cfc0;--soft:#2b2a52;color-scheme:dark}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+nav{position:sticky;top:0;z-index:5;display:flex;gap:4px;overflow-x:auto;padding:8px 16px;background:var(--card);border-bottom:1px solid var(--line)}
+nav a{color:var(--ink);text-decoration:none;padding:6px 12px;border-radius:6px;white-space:nowrap}nav a:hover{background:var(--soft)}
+main{max-width:1040px;margin:auto;padding:0 16px 60px}
+section{padding-top:56px;scroll-margin-top:20px}
+h1{font:700 clamp(2rem,6vw,3.6rem)/1.1 ui-monospace,Menlo,Consolas,monospace;margin:0 0 8px}
+h2{margin:0 0 4px;font-size:1.6rem}p{max-width:68ch;margin:6px 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.term{background:#1d232e;color:#e6edf3;border-radius:10px;padding:14px;font:13px/1.7 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow-x:auto;margin:10px 0}
+.term b{color:#ffb86b;font-weight:400}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer}
+button:hover,button.on{border-color:var(--acc);background:var(--soft)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--acc)}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font:13px ui-monospace,Menlo,Consolas,monospace}
+td,th{padding:9px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th button{padding:4px 8px}.hl{background:var(--soft)}
+.explain{border-left:5px solid var(--acc);min-height:130px}
+.bar{height:16px;background:var(--line);border-radius:8px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;border-radius:8px;transition:width .9s}
+.item{display:grid;grid-template-columns:150px 1fr 70px;gap:10px;align-items:center;margin:10px 0;position:relative;transition:transform .7s}
+.stage{display:flex;flex-wrap:wrap;gap:10px}
+.proc{flex:1;min-width:150px;text-align:center}
+.spin{display:inline-block;width:22px;height:22px;border:3px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:s 1s linear infinite}
+.frozen .spin{animation-play-state:paused}.frozen .proc{border:2px dashed var(--acc)}
+@keyframes s{to{transform:rotate(360deg)}}
+.node{display:block;text-align:left;width:100%;max-width:340px}
+.kids{margin-left:28px;border-left:3px solid var(--acc)}
+.kid{display:flex;align-items:center;margin-top:12px}.kid:before{content:"";width:24px;border-top:3px solid var(--acc)}
+@media(max-width:560px){.item{grid-template-columns:100px 1fr 58px;font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<nav><a href="#intro">Start</a><a href="#opts">Options</a><a href="#table">Columns</a><a href="#cpu">CPU</a><a href="#mem">Memory</a><a href="#tree">Family tree</a><a href="#one">Inspector</a></nav>
+<main>
+
+<section id="intro">
+<h1>ps [OPTION]</h1>
+<p><code>ps</code> means “process status”. It takes a <strong>snapshot</strong>, like a photo, of the programs running at the moment you press Enter.</p>
+<p>A <strong>process</strong> is a program that is running. A file stored on disk is like a recipe. A process is someone cooking it right now.</p>
+<div class="stage" id="stage"></div>
+<div class="row" style="margin-top:12px"><button id="snap">📷 Run ps (take snapshot)</button><span id="snapmsg" aria-live="polite">The processes are busy working.</span></div>
+<p><code>ps</code> is the command. <code>[OPTION]</code> changes what it shows. The square brackets mean the option can be left out, so don’t type them. This page uses sample data, not your computer.</p>
+</section>
+
+<section id="opts">
+<h2>Pick an option</h2>
+<p>Each button is one of the common options. Press it to see what it does.</p>
+<div class="row" id="optbtns"></div>
+<div class="term" id="optterm"></div><p id="opttext" aria-live="polite"></p>
+</section>
+
+<section id="table">
+<h2>Read the process table</h2>
+<div class="term">$ <b>ps aux</b></div>
+<p>Each row is one process. Click or hover over a column name to learn it. Click a row to follow one process across.</p>
+<div class="card tw"><table id="tbl"></table></div>
+<div class="card explain" id="ex" aria-live="polite"></div>
+<div class="card"><strong>STAT: what is the process doing?</strong>
+<div class="row" style="margin:8px 0" id="stats"></div><div id="stattext" aria-live="polite">Press a letter.</div></div>
+</section>
+
+<section id="cpu">
+<h2>Who is using the most CPU?</h2>
+<p>The CPU is the computer’s worker. <code>--sort=-%cpu</code> puts the busiest process first. The minus sign means “high to low”. <code>| head -5</code> keeps only the first 5 lines: 1 heading line and up to 4 processes.</p>
+<div class="term">$ <b>ps aux --sort=-%cpu | head -5</b>
+USER       PID %CPU %MEM COMMAND
+appuser   4521 185.0 11.4 java
+mysql     1204  22.1  8.2 mysqld
+root      1567   2.0  0.1 nginx</div>
+<div class="card"><button id="sortcpu">Sort by CPU</button><div id="cpubars"></div>
+<p><strong>How can java use 185%?</strong> 100% means one full CPU core. 185% means java is using almost two cores.</p></div>
+</section>
+
+<section id="mem">
+<h2>Who is using the most memory?</h2>
+<p>Memory (RAM) is the computer’s desk space. <code>--sort=-%mem</code> puts the biggest user first.</p>
+<div class="term">$ <b>ps aux --sort=-%mem | head -5</b>
+USER       PID %CPU %MEM COMMAND
+appuser   4521 185.0 11.4 java
+mysql     1204  22.1  8.2 mysqld</div>
+<div class="card"><button id="sortmem">Sort by memory</button><div id="membars"></div></div>
+<div class="grid">
+<div class="card"><h3>%MEM</h3><p>The share of the computer’s physical memory this process uses. java: 11.4 out of every 100 parts.</p></div>
+<div class="card"><h3>RSS</h3><p>The real RAM in use now, in KB. java: 892340 KB, about 871 MB.</p><div class="bar"><i style="width:42%;background:var(--mem)"></i></div></div>
+<div class="card"><h3>VSZ</h3><p>All the memory space the process can address, including parts not in RAM. java: 2145600 KB, about 2 GB.</p><div class="bar"><i style="width:100%;background:var(--acc)"></i></div></div>
+</div>
+</section>
+
+<section id="tree">
+<h2>Parents and children</h2>
+<p>A process can start another process. The starter is the <strong>parent</strong>, the new one is the <strong>child</strong>. <code>PID</code> is a process’s own ID number. <code>PPID</code> is its parent’s ID number. <code>-ef</code> gives the full list with PPID, and <code>--forest</code> draws the family shape.</p>
+<div class="term">$ <b>ps -ef --forest</b>
+UID        PID  PPID  C STIME TTY          TIME CMD
+root         1     0  0 Jul23 ?        00:00:03 /sbin/init
+mysql     1204     1  0 Jul23 ?        00:00:58 /usr/sbin/mysqld
+appuser   4521     1 45 08:30 ?        00:45:23  \_ java -jar app.jar</div>
+<p>Click a box to find its parent. UID is the owner, STIME the start time, C a rough CPU usage figure, CMD the full command.</p>
+<div class="card">
+<button class="node" data-p="1">👑 <b>/sbin/init</b><br>PID 1, PPID 0</button>
+<div class="kids">
+<div class="kid"><button class="node" data-p="1204">🗄️ <b>/usr/sbin/mysqld</b><br>PID 1204, PPID 1</button></div>
+<div class="kid"><button class="node" data-p="4521">☕ <b>java -jar app.jar</b><br>PID 4521, PPID 1</button></div>
+</div>
+<p id="treetext" aria-live="polite">Lines lead from parent to child.</p></div>
+</section>
+
+<section id="one">
+<h2>Inspect one process</h2>
+<p><code>-p 4521</code> picks one process by PID. <code>-o</code> lets you choose the columns.</p>
+<div class="term">$ <b>ps -p 4521 -o pid,rss,%mem,etime,cmd</b></div>
+<button id="run">Run inspection</button>
+<div id="panel" hidden>
+<div class="term">    PID   RSS %MEM     ELAPSED CMD
+   4521 892340 11.4    01:15:30 java -jar app.jar</div>
+<div class="grid" id="fields"></div></div>
+<h3>Spotting unusual memory growth</h3>
+<p>One snapshot cannot show growth. Run the command again later and compare RSS with ELAPSED. Memory that keeps climbing and never settles may be a <strong>leak</strong>: the program keeps taking memory without giving it back. Growth alone does not prove it.</p>
+<div class="row"><button class="pat on" data-v="20,50,62,64,63">Settles down</button><button class="pat" data-v="20,38,56,76,96">Keeps climbing</button></div>
+<div class="card"><p>Picture only, not real readings. Each bar is RSS at a later check.</p><div id="growth" style="display:flex;gap:10px;align-items:flex-end;height:130px"></div><p id="gtext" aria-live="polite"></p></div>
+</section>
+</main>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const P=[['root',1,'0.0','0.1',168404,11232,'?','Ss','Jul23','0:03','/sbin/init'],
+['appuser',4521,'185.0','11.4',2145600,892340,'?','R','08:30','45:23','java'],
+['mysql',1204,'22.1','8.2',1452103,642340,'?','Sl','Jul23','0:58','mysqld'],
+['root',1567,'2.0','0.1',55210,8234,'?','Ss','Jul23','0:01','nginx']];
+
+$('#stage').innerHTML=P.map(p=>`<div class="card proc"><span class="spin"></span><br><b>${p[10]}</b><br>PID ${p[1]}</div>`).join('');
+$('#snap').onclick=e=>{const f=$('#stage').classList.toggle('frozen');e.target.textContent=f?'▶ Back to live':'📷 Run ps (take snapshot)';$('#snapmsg').textContent=f?'Snapshot taken. This picture will not update, even though real processes keep running.':'The processes are busy working.'};
+
+const O=[['aux','ps aux','Shows all processes in a user-friendly layout: owner, CPU, memory and more.'],
+['-ef','ps -ef','Full-format list of every process, including PPID (the parent’s ID).'],
+['--sort=-%cpu','ps aux --sort=-%cpu','Sorts by CPU usage, highest first.'],
+['--sort=-%mem','ps aux --sort=-%mem','Sorts by memory usage, highest first.'],
+['-p PID','ps -p 4521','Shows only the process with the ID you give.'],
+['--forest','ps -ef --forest','Draws which process is the child of which.']];
+$('#optbtns').innerHTML=O.map((o,i)=>`<button data-i="${i}">${o[0]}</button>`).join('');
+function opt(i){$$('#optbtns button').forEach((b,j)=>b.classList.toggle('on',i==j));$('#optterm').innerHTML='$ <b>'+O[i][1]+'</b>';$('#opttext').textContent=O[i][2]}
+$$('#optbtns button').forEach(b=>b.onclick=()=>opt(+b.dataset.i));opt(0);
+
+const C=[['USER','Who owns the process.','👤 appuser owns java.'],
+['PID','Process ID: a unique number for each running process.','🎫 Like a ticket number: java is 4521.'],
+['%CPU','How much processor time it uses. 100% is one full core.','⚙️ java 185.0 is almost two cores.'],
+['%MEM','Share of physical memory (RAM) it uses.','🧠 java uses 11.4%.'],
+['VSZ','Virtual size in KB: all the memory space it can address.','🏢 The whole building reserved.'],
+['RSS','Actual physical memory in use, in KB.','🪑 The desks really occupied.'],
+['TTY','The terminal it is attached to. ? means no terminal, usually a background service (daemon).','🖥️ ❌ mysqld has no screen of its own.'],
+['STAT','Its state. R running, S sleeping, Z zombie.','🏃 java is R. 😴 init is S.'],
+['START','When the process started: a time, or a date if it is older.','📅 Jul23, or 08:30.'],
+['TIME','Total CPU time used so far. It is not how long the process has existed.','⏱️ A stopwatch that runs only while the CPU works on it.'],
+['COMMAND','The command that launched it.','🚀 mysqld is the database server.']];
+let col=2,row=null;
+$('#tbl').innerHTML='<tr>'+C.map((c,i)=>`<th><button data-c="${i}">${c[0]}</button></th>`).join('')+'</tr>'+P.map(p=>'<tr class="pr">'+p.map(v=>`<td>${v}</td>`).join('')+'</tr>').join('');
+function show(){$$('#tbl tr').forEach((r,ri)=>[...r.children].forEach((c,i)=>c.classList.toggle('hl',i==col||ri-1===row)));
+const c=C[col];$('#ex').innerHTML=`<h3>${c[0]}</h3><p>${c[1]}</p><p>${c[2]}</p>`}
+$$('[data-c]').forEach(b=>b.onclick=b.onmouseenter=b.onfocus=()=>{col=+b.dataset.c;show()});
+$$('.pr').forEach((r,i)=>r.onclick=()=>{row=row===i?null:i;show()});show();
+
+const S={R:'🏃 Running, or ready to run.',S:'😴 Sleeping: waiting for something to do.',Z:'🧟 Zombie: finished, but its parent has not collected the result yet.',s:'Extra letter (as in Ss): leader of a session, a group of processes.',l:'Extra letter (as in Sl): has several threads, or lines of work, inside it.'};
+for(const k in S){const b=document.createElement('button');b.textContent=k;b.onclick=()=>{$('#stattext').textContent=S[k];$$('#stats button').forEach(x=>x.classList.toggle('on',x==b))};$('#stats').append(b)}
+
+function bars(box,list,max,color){const el=$(box);el.innerHTML=list.map(([n,v])=>`<div class="item" data-v="${v}"><b>${n}</b><div class="bar"><i style="background:${color}"></i></div><span>${v}%</span></div>`).join('');
+[...el.children].forEach(x=>x.querySelector('i').style.width=x.dataset.v/max*100+'%');
+return ()=>{const items=[...el.children].sort((a,b)=>b.dataset.v-a.dataset.v);items.forEach((x,i)=>{el.append(x);x.animate&&x.animate([{opacity:.2,transform:'translateY(20px)'},{opacity:1,transform:'none'}],{duration:500,delay:i*150,fill:'backwards'})})}}
+$('#sortcpu').onclick=bars('#cpubars',[['nginx (1567)','2.0'],['mysqld (1204)','22.1'],['java (4521)','185.0']],200,'var(--cpu)');
+$('#sortmem').onclick=bars('#membars',[['mysqld (1204)','8.2'],['java (4521)','11.4']],15,'var(--mem)');
+
+const T={1:'init (PID 1) is the first process. PPID 0 means no ordinary process is its parent.',1204:'mysqld has PPID 1, so its parent is init.',4521:'java has PPID 1, so its parent is init. mysqld and java are siblings.'};
+$$('[data-p]').forEach(b=>b.onclick=()=>{const p=b.dataset.p;$$('[data-p]').forEach(x=>x.classList.toggle('on',x==b||(p!='1'&&x.dataset.p=='1')));$('#treetext').textContent=T[p]});
+
+$('#fields').innerHTML=[['PID 4521','Which process you are looking at.'],['RSS 892340','Real memory used, about 871 MB.'],['%MEM 11.4','Its share of physical memory.'],['ELAPSED 01:15:30','Running for 1 hour, 15 minutes, 30 seconds.'],['CMD','The full command: java runs the file app.jar.']].map(f=>`<div class="card"><b>${f[0]}</b><p>${f[1]}</p></div>`).join('');
+$('#run').onclick=e=>{const p=$('#panel');p.hidden=!p.hidden;e.target.textContent=p.hidden?'Run inspection':'Hide result'};
+
+$('#growth').innerHTML='<div style="flex:1;height:0;background:var(--mem);border-radius:6px 6px 0 0;transition:height .7s"></div>'.repeat(5);
+$$('.pat').forEach((b,n)=>b.onclick=()=>{$$('.pat').forEach(x=>x.classList.toggle('on',x==b));b.dataset.v.split(',').forEach((v,i)=>$('#growth').children[i].style.height=v+'%');$('#gtext').textContent=n?'Still rising at every check: worth investigating.':'Rises, then levels off: usually normal.'});
+$('.pat').click();
+</script>
+</body>
+</html>
